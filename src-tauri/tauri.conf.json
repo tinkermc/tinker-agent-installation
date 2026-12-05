@@ -1,0 +1,41 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Tinker Agent Setup",
+  "version": "0.1.0",
+  "identifier": "gg.tinker.agent.setup",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Tinker Agent Setup",
+        "width": 580,
+        "height": 760,
+        "minWidth": 500,
+        "minHeight": 620,
+        "center": true,
+        "resizable": true,
+        "decorations": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost https://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "dmg", "appimage"],
+    "resources": {
+      "../../scripts/deploy.sh": "scripts/deploy.sh",
+      "../../scripts/install.sh": "scripts/install.sh",
+      "../../scripts/install-macos.sh": "scripts/install-macos.sh",
+      "../../scripts/install-windows.ps1": "scripts/install-windows.ps1"
+    },
+    "category": "Utility",
+    "shortDescription": "Install Tinker Agent on your server"
+  }
+}
