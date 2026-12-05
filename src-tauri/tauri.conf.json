@@ -30,10 +30,10 @@
     "active": true,
     "targets": ["nsis", "dmg", "appimage"],
     "resources": {
-      "../../scripts/deploy.sh": "scripts/deploy.sh",
-      "../../scripts/install.sh": "scripts/install.sh",
-      "../../scripts/install-macos.sh": "scripts/install-macos.sh",
-      "../../scripts/install-windows.ps1": "scripts/install-windows.ps1"
+      "../scripts/deploy.sh": "scripts/deploy.sh",
+      "../scripts/install.sh": "scripts/install.sh",
+      "../scripts/install-macos.sh": "scripts/install-macos.sh",
+      "../scripts/install-windows.ps1": "scripts/install-windows.ps1"
     },
     "category": "Utility",
     "shortDescription": "Install Tinker Agent on your server"
