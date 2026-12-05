@@ -36,8 +36,15 @@ if (-not (Test-Path -LiteralPath $Binary -PathType Leaf)) { throw "Agent binary 
 Write-Step 'java'
 if ((Get-JavaMajor) -lt 25) {
   if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw 'Java 25+ is required. Install Eclipse Temurin 25, then retry.' }
-  & winget install --id EclipseAdoptium.Temurin.25.JRE --exact --accept-source-agreements --accept-package-agreements
-  if ($LASTEXITCODE -ne 0 -or (Get-JavaMajor) -lt 25) { throw 'Could not install Java 25. Install Eclipse Temurin 25 and retry.' }
+  Write-Output 'Installing Eclipse Temurin 25 JRE with winget; this may take a few minutes.'
+  & winget install --id EclipseAdoptium.Temurin.25.JRE --exact --accept-source-agreements --accept-package-agreements --disable-interactivity
+  if ($LASTEXITCODE -ne 0) { throw 'Could not install Java 25. Install Eclipse Temurin 25 and retry.' }
+  $env:Path = @(
+    [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    [Environment]::GetEnvironmentVariable('Path', 'User')
+    $env:Path
+  ) -join ';'
+  if ((Get-JavaMajor) -lt 25) { throw 'Could not find Java 25 after installation. Restart the installer and retry.' }
 }
 Write-Step 'agent'
 New-Item -ItemType Directory -Force -Path $root,$DataDir | Out-Null

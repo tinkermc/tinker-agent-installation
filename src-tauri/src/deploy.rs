@@ -155,6 +155,44 @@ fn read_stream<R: Read + Send + 'static>(app: AppHandle, stream: R) -> std::thre
     })
 }
 
+fn stream_log_file(
+    app: AppHandle,
+    path: PathBuf,
+    done: Arc<AtomicBool>,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        let mut offset = 0;
+        let mut pending = Vec::new();
+        loop {
+            if let Ok(contents) = fs::read(&path) {
+                if contents.len() < offset {
+                    offset = 0;
+                    pending.clear();
+                }
+                if contents.len() > offset {
+                    pending.extend_from_slice(&contents[offset..]);
+                    offset = contents.len();
+                    while let Some(end) = pending
+                        .iter()
+                        .position(|b| *b == b'\n' || *b == b'\r')
+                    {
+                        let line: Vec<u8> = pending.drain(..end).collect();
+                        pending.drain(..1);
+                        emit_log(&app, &String::from_utf8_lossy(&line));
+                    }
+                }
+            }
+            if done.load(Ordering::Relaxed) {
+                if !pending.is_empty() {
+                    emit_log(&app, &String::from_utf8_lossy(&pending));
+                }
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(150));
+        }
+    })
+}
+
 fn kill_pid(pid: u32) {
     #[cfg(unix)]
     {
@@ -980,29 +1018,43 @@ fn run_local_deploy(
             emit_step(app, "java", "Requesting Windows Administrator elevation");
             emit_log(app, "Prompting for Windows UAC administrator elevation…");
             let log_file = build_tmp.path.join("win-install.log");
+            let elevated_script = build_tmp.path.join("win-elevated-install.ps1");
             let ps_escape = |s: &str| s.replace('\'', "''");
-            let inner = format!(
-                "-NoProfile -ExecutionPolicy Bypass -File '{}' -Binary '{}' -DataDir '{}' -Port {} -ResultFile '{}' -Gui *>> '{}'",
+            fs::write(&log_file, b"")
+                .map_err(|e| format!("Could not prepare Windows install log: {e}"))?;
+            let script = format!(
+                "$ErrorActionPreference = 'Stop'\n\
+                 $utf8 = [System.Text.UTF8Encoding]::new($false)\n\
+                 try {{\n\
+                   & '{}' -Binary '{}' -DataDir '{}' -Port {} -ResultFile '{}' -Gui *>&1 | ForEach-Object {{\n\
+                     [System.IO.File]::AppendAllText('{}', ([string]$_ + [Environment]::NewLine), $utf8)\n\
+                   }}\n\
+                 }} catch {{\n\
+                   [System.IO.File]::AppendAllText('{}', ($_ | Out-String), $utf8)\n\
+                   exit 1\n\
+                 }}\n",
                 ps_escape(&script_src.to_string_lossy()),
                 ps_escape(&bin_path.to_string_lossy()),
                 ps_escape(&data_dir),
                 req.port,
                 ps_escape(&result_file.to_string_lossy()),
                 ps_escape(&log_file.to_string_lossy()),
+                ps_escape(&log_file.to_string_lossy()),
             );
+            fs::write(&elevated_script, script)
+                .map_err(|e| format!("Could not prepare elevated Windows installer: {e}"))?;
             let outer = format!(
-                "$p = Start-Process -FilePath '{}' -ArgumentList '{}' -Verb RunAs -PassThru -Wait; exit $p.ExitCode",
+                "$p = Start-Process -FilePath '{}' -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File \"{}\"' -Verb RunAs -PassThru -Wait; exit $p.ExitCode",
                 ps_escape(&ps_bin.to_string_lossy()),
-                ps_escape(&inner)
+                ps_escape(&elevated_script.to_string_lossy())
             );
             let mut cmd = crate::tools::command_with_path(&ps_bin);
             cmd.args(["-NoProfile", "-Command", &outer]);
+            let log_done = Arc::new(AtomicBool::new(false));
+            let log_thread = stream_log_file(app.clone(), log_file, Arc::clone(&log_done));
             let res = run_streaming(app, state, cmd, None);
-            if let Ok(log_txt) = fs::read_to_string(&log_file) {
-                for line in log_txt.lines() {
-                    emit_log(app, line);
-                }
-            }
+            log_done.store(true, Ordering::Relaxed);
+            let _ = log_thread.join();
             res?;
         }
 
