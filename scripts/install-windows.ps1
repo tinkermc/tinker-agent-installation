@@ -26,8 +26,14 @@ function Require-Admin {
 function Get-JavaMajor {
   $j = Get-Command java -ErrorAction SilentlyContinue
   if (-not $j) { return 0 }
-  $v = (& java -version 2>&1 | Select-String 'version "(\d+)').Matches.Groups[1].Value
-  if ($v) { return [int]$v }
+  $previousErrorActionPreference = $ErrorActionPreference
+  try {
+    $ErrorActionPreference = 'Continue'
+    $versionOutput = (& java -version 2>&1 | Out-String)
+  } finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+  }
+  if ($versionOutput -match 'version "(\d+)') { return [int]$Matches[1] }
   return 0
 }
 
