@@ -451,7 +451,7 @@ fn prepare_source_dir(
         "Git is required to download the Tinker Agent source when running outside a repo checkout."
             .to_string()
     })?;
-    let clone_dir = build_tmp.join("tinker-agent");
+    let clone_dir = build_tmp.join("src");
     emit_log(app, "Downloading Tinker Agent source from GitHub…");
     let mut cmd = crate::tools::command_with_path(&git_bin);
     cmd.args([
@@ -490,7 +490,14 @@ fn build_agent_binary(
         .arg(output_path)
         .arg("./cmd/tinker-agent");
     run_streaming(app, state, cmd, None)
-        .map_err(|e| format!("Failed to compile Tinker Agent: {e}"))
+        .map_err(|e| format!("Failed to compile Tinker Agent: {e}"))?;
+    if !output_path.is_file() {
+        return Err(format!(
+            "Compiled binary was not produced at {}",
+            output_path.display()
+        ));
+    }
+    Ok(())
 }
 
 fn check_tcp_reachable(host: &str, port: u16) -> bool {
